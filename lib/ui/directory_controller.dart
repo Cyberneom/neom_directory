@@ -162,35 +162,103 @@ class DirectoryController extends SintController implements DirectoryService {
     return fallback;
   }
 
+  static final RegExp _validProfileNameRe = RegExp(r'[A-Za-zÀ-ÿ0-9]');
+
+  /// Returns `true` when [profile]'s trimmed name contains at least one
+  /// alphanumeric character, filtering out corrupt names like `"...."`.
+  static bool hasValidProfileName(AppProfile profile) =>
+      _validProfileNameRe.hasMatch(profile.name.trim());
+
+  static bool _hasValidPosition(Position? pos) =>
+      pos != null &&
+      pos.latitude.isFinite &&
+      pos.longitude.isFinite &&
+      (pos.latitude != 0 || pos.longitude != 0);
+
   /// Public projections omit location, so their map keys are ordering indices,
   /// not distances that the UI may label as kilometres.
   bool get hasDirectoryDistances =>
-      position != null &&
+      _hasValidPosition(position) &&
       directoryProfiles.isNotEmpty &&
-      directoryProfiles.values.every((profile) => profile.position != null);
+      directoryProfiles.values.every((profile) => _hasValidPosition(profile.position));
 
   void _addDirectoryProfiles(List<AppProfile> profiles) {
     final merged = <String, AppProfile>{
-      for (final profile in directoryProfiles.values) profile.id: profile,
-      for (final profile in profiles) profile.id: profile,
+      for (final profile in directoryProfiles.values)
+        if (hasValidProfileName(profile)) profile.id: profile,
+      for (final profile in profiles)
+        if (hasValidProfileName(profile)) profile.id: profile,
     }.values.toList();
+
     final currentPosition = position;
-    if (currentPosition != null &&
-        merged.every((profile) => profile.position != null)) {
-      directoryProfiles.assignAll(
-        CoreUtilities.sortProfilesByLocation(currentPosition, merged),
-      );
-      return;
+    final hasCurrentPosition = _hasValidPosition(currentPosition);
+    final distancesKm = <String, double>{};
+
+    if (hasCurrentPosition) {
+      for (final p in merged) {
+        final pos = p.position;
+        if (!_hasValidPosition(pos)) continue;
+        final rawDistanceKm = Geolocator.distanceBetween(
+              currentPosition!.latitude.clamp(-90.0, 90.0),
+              currentPosition.longitude.clamp(-180.0, 180.0),
+              pos!.latitude.clamp(-90.0, 90.0),
+              pos.longitude.clamp(-180.0, 180.0),
+            ) /
+            1000.0;
+        if (rawDistanceKm.isFinite) {
+          distancesKm[p.id] = rawDistanceKm;
+        }
+      }
     }
 
     merged.sort((a, b) {
-      final byName = a.name.compareTo(b.name);
+      // 1. Preserve verification-tier priority FIRST (higher tier first).
+      final tierCmp =
+          b.verificationLevel.value.compareTo(a.verificationLevel.value);
+      if (tierCmp != 0) return tierCmp;
+
+      // 2. Within the same tier, profiles with valid non-zero position come
+      //    first, ordered by distance ascending when visitor position is known.
+      final aHasPos = _hasValidPosition(a.position);
+      final bHasPos = _hasValidPosition(b.position);
+      if (aHasPos != bHasPos) return aHasPos ? -1 : 1;
+
+      if (aHasPos && bHasPos && hasCurrentPosition) {
+        final distA = distancesKm[a.id];
+        final distB = distancesKm[b.id];
+        if (distA != null && distB != null) {
+          final distCmp = distA.compareTo(distB);
+          if (distCmp != 0) return distCmp;
+        }
+      }
+
+      // 3. Fallback / tie-breaker: case-insensitive name, then id.
+      final byName = a.name.trim().toLowerCase().compareTo(
+            b.name.trim().toLowerCase(),
+          );
       return byName != 0 ? byName : a.id.compareTo(b.id);
     });
-    directoryProfiles.assignAll({
-      for (var index = 0; index < merged.length; index++)
-        index.toDouble(): merged[index],
-    });
+
+    final ordered = <double, AppProfile>{};
+    var tieIndex = 0;
+    var missingIndex = 0;
+    for (final p in merged) {
+      final dist = distancesKm[p.id];
+      if (dist != null) {
+        tieIndex++;
+        var key = dist + (tieIndex * 1e-9);
+        while (ordered.containsKey(key)) {
+          tieIndex++;
+          key = dist + (tieIndex * 1e-9);
+        }
+        ordered[key] = p;
+      } else {
+        missingIndex++;
+        ordered[-missingIndex.toDouble()] = p;
+      }
+    }
+
+    directoryProfiles.value = ordered;
   }
 
   @override

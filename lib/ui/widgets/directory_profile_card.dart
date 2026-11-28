@@ -2,21 +2,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_slider_indicator/flutter_slider_indicator.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:neom_commons/ui/widgets/custom_image.dart';
 import 'package:neom_commons/ui/theme/app_color.dart';
 import 'package:neom_commons/ui/theme/app_theme.dart';
+import 'package:neom_commons/ui/widgets/custom_image.dart';
 import 'package:neom_commons/ui/widgets/images/handled_cached_network_image.dart';
 import 'package:neom_commons/ui/widgets/read_more_container.dart';
 import 'package:neom_commons/utils/auth_guard.dart';
-import 'package:neom_core/utils/enums/experience_level.dart';
 import 'package:neom_commons/utils/constants/app_constants.dart';
 import 'package:neom_commons/utils/constants/app_page_id_constants.dart';
 import 'package:neom_commons/utils/constants/translations/common_translation_constants.dart';
 import 'package:neom_commons/utils/external_utilities.dart';
-import 'package:neom_core/app_properties.dart';
 import 'package:neom_core/domain/model/app_profile.dart';
 import 'package:neom_core/utils/constants/app_route_constants.dart';
 import 'package:neom_core/utils/constants/core_constants.dart';
+import 'package:neom_core/utils/enums/experience_level.dart';
 import 'package:neom_core/utils/enums/profile_type.dart';
 import 'package:sint/sint.dart';
 
@@ -87,7 +86,7 @@ class DirectoryProfileCardState extends State<DirectoryProfileCard> {
     return  SintBuilder<DirectoryController>(
       id: AppPageIdConstants.directory,
       builder: (controller) => GestureDetector(
-        onTap: () => Sint.toNamed(AppRouteConstants.matePath(directoryProfile.id), arguments: directoryProfile.id),
+        onTap: () => Sint.toNamed(AppRouteConstants.matePath(directoryProfile.id), arguments: directoryProfile),
         child: Container(
         decoration: BoxDecoration(
             borderRadius: const BorderRadius.all(Radius.circular(20)),
@@ -162,7 +161,7 @@ class DirectoryProfileCardState extends State<DirectoryProfileCard> {
         itemCount: demoImgUrls.length,
         itemBuilder: (context,index) {
           return GestureDetector(
-            onTap: () => Sint.toNamed(AppRouteConstants.matePath(profileId), arguments: profileId),
+            onTap: () => Sint.toNamed(AppRouteConstants.matePath(profileId), arguments: directoryProfile),
             child: ClipRRect(
               child: HandledCachedNetworkImage(demoImgUrls.elementAt(index),
                 fit: BoxFit.fitWidth, enableFullScreen: false,
@@ -182,22 +181,21 @@ class DirectoryProfileCardState extends State<DirectoryProfileCard> {
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  if(directoryProfile.photoUrl.isNotEmpty)
-                    Row(
-                      children: [
-                        GestureDetector(
-                          onTap: () => Sint.toNamed(AppRouteConstants.matePath(directoryProfile.id), arguments: directoryProfile.id),
-                          child: platformCircleAvatar(
-                              imageUrl: directoryProfile.photoUrl.isNotEmpty
-                                  ? directoryProfile.photoUrl
-                                  : AppProperties.getNoImageUrl(),
-                              radius: 20,
-                              backgroundColor: Colors.transparent,
-                          ),
+                  Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () => Sint.toNamed(AppRouteConstants.matePath(directoryProfile.id), arguments: directoryProfile),
+                        child: platformCircleAvatar(
+                            imageUrl: directoryProfile.photoUrl,
+                            radius: 20,
+                            backgroundColor: directoryProfile.photoUrl.isNotEmpty
+                                ? Colors.transparent
+                                : null,
                         ),
-                        AppTheme.widthSpace10,
-                      ],
-                    ),
+                      ),
+                      AppTheme.widthSpace10,
+                    ],
+                  ),
                   Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -208,7 +206,7 @@ class DirectoryProfileCardState extends State<DirectoryProfileCard> {
                               GestureDetector(
                                 onTap: () => profile.id == directoryProfile.id
                                     ? Sint.toNamed(AppRouteConstants.profile)
-                                    : Sint.toNamed(AppRouteConstants.matePath(directoryProfile.id), arguments: directoryProfile.id),
+                                    : Sint.toNamed(AppRouteConstants.matePath(directoryProfile.id), arguments: directoryProfile),
                                 child: Text(directoryProfile.name.length < AppConstants.maxProfileNameLength
                                     ? directoryProfile.name.capitalize
                                     : "${directoryProfile.name.substring(0, AppConstants.maxProfileNameLength)}...",
@@ -260,35 +258,37 @@ class DirectoryProfileCardState extends State<DirectoryProfileCard> {
                   )
                 ],
               ),
-              if(directoryProfile.showPhone && directoryProfile.phoneNumber.trim().isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10,vertical: 10),
-                decoration: BoxDecoration(
+              if (directoryProfile.showPhone && directoryProfile.phoneNumber.trim().isNotEmpty)
+                Material(
+                  color: AppColor.getReleaseShelfColor(),
+                  borderRadius: BorderRadius.circular(20),
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(20),
-                    color: AppColor.getReleaseShelfColor(),
-                ),
-                child: InkWell(
-                  child: Text(DirectoryTranslationConstants.toContact.tr,
-                    style: const TextStyle(color: Colors.white),),
-                  onTap: () {
-                    AuthGuard.protect(context, () {
-                      String message = '';
-                      if(isAdminCenter) {
-                        if(directoryProfile.type != ProfileType.general) {
-                          message = '${DirectoryTranslationConstants.dirWhatsappAdminMsgA.tr} ${profile.name.tr} ${DirectoryTranslationConstants.dirWhatsappAdminMsgB.tr} "${directoryProfile.type.name.tr}". ${DirectoryTranslationConstants.dirWhatsappAdminMsgC.tr}';
+                    onTap: () {
+                      AuthGuard.protect(context, () {
+                        String message = '';
+                        if (isAdminCenter) {
+                          if (directoryProfile.type != ProfileType.general) {
+                            message = '${DirectoryTranslationConstants.dirWhatsappAdminMsgA.tr} ${profile.name.tr} ${DirectoryTranslationConstants.dirWhatsappAdminMsgB.tr} "${directoryProfile.type.name.tr}". ${DirectoryTranslationConstants.dirWhatsappAdminMsgC.tr}';
+                          } else {
+                            message = '${DirectoryTranslationConstants.dirWhatsappAdminMsgA.tr} ${profile.name.tr} ${DirectoryTranslationConstants.dirWhatsappAdminMsgB.tr} "${directoryProfile.type.name.tr}". ${DirectoryTranslationConstants.dirWhatsappAdminMsgCFan.tr}';
+                          }
                         } else {
-                          message = '${DirectoryTranslationConstants.dirWhatsappAdminMsgA.tr} ${profile.name.tr} ${DirectoryTranslationConstants.dirWhatsappAdminMsgB.tr} "${directoryProfile.type.name.tr}". ${DirectoryTranslationConstants.dirWhatsappAdminMsgCFan.tr}';
+                          message = '${DirectoryTranslationConstants.dirWhatsappMsgA.tr} ${directoryProfile.mainFeature.tr} "${directoryProfile.name}" ${DirectoryTranslationConstants.dirWhatsappMsgB.tr} @${profile.name}';
                         }
 
-                      } else {
-                        message = '${DirectoryTranslationConstants.dirWhatsappMsgA.tr} ${directoryProfile.mainFeature.tr} "${directoryProfile.name}" ${DirectoryTranslationConstants.dirWhatsappMsgB.tr} @${profile.name}';
-                      }
-
-                      ExternalUtilities.launchWhatsappURL(widget.directoryProfile.phoneNumber, message);
-                    });
-                  },
+                        ExternalUtilities.launchWhatsappURL(widget.directoryProfile.phoneNumber, message);
+                      });
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      child: Text(
+                        DirectoryTranslationConstants.toContact.tr,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
             ],
           ),
         )
